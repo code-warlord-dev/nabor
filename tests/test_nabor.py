@@ -45,6 +45,13 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(title, "Первая строка")
         self.assertEqual(subtitle, "Вторая строка")
 
+    def test_seeds_word_pluralization(self):
+        values = [1, 2, 5, 11, 21, 22, 25]
+        self.assertEqual(
+            [nabor.seeds_word(n) for n in values],
+            ["зерно", "зерна", "зёрен", "зёрен", "зерно", "зерна", "зёрен"],
+        )
+
 
 class RenderTests(unittest.TestCase):
     def test_render_all_creates_sheet_manifest_and_posters(self):
@@ -74,6 +81,83 @@ class RenderTests(unittest.TestCase):
         image1 = nabor.render_poster(spec1, size=(180, 240))
         image2 = nabor.render_poster(spec2, size=(180, 240))
         self.assertNotEqual(image1.tobytes(), image2.tobytes())
+
+    def test_only_creates_single_poster(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "one"
+            manifest = nabor.render_all(
+                text="Тишина — это тоже ответ",
+                mood="тихий",
+                seeds=16,
+                out_dir=out,
+                tile_size=(180, 240),
+                only=7,
+            )
+            self.assertEqual(manifest["seeds"], 1)
+            self.assertEqual(manifest["only_seed"], 7)
+            self.assertEqual(manifest["poster"], "poster.png")
+            self.assertEqual(len(manifest["posters"]), 1)
+            self.assertEqual(manifest["posters"][0]["seed"], 7)
+            self.assertTrue((out / "poster.png").is_file())
+            self.assertTrue((out / "contact-sheet.png").is_file())
+            self.assertTrue((out / "posters" / "seed-07.png").is_file())
+            self.assertFalse((out / "posters" / "seed-00.png").exists())
+
+    def test_long_single_line_and_latin_texts_render(self):
+        samples = [
+            "Очень длинный заголовок без конца и края " * 8,
+            "Тишина",
+            "Dream bigger than fear",
+            "Оченьдлинноесловобезпробеловкотороеневлезаетвпостер",
+            "Первая строка\\nВторая строка\\nТретья строка",
+        ]
+        for text in samples:
+            for mood in nabor.list_moods():
+                spec = nabor.build_spec(text, mood, 3)
+                poster = nabor.render_poster(spec, size=(180, 240))
+                self.assertEqual(poster.size, (180, 240))
+
+    def test_cli_only_and_mutual_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "only-cli"
+            ok = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "nabor.py"),
+                    "Тишина — это тоже ответ",
+                    "--mood",
+                    "тихий",
+                    "--only",
+                    "5",
+                    "--out",
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertIn("Выбранный постер: seed 05", ok.stdout)
+            self.assertTrue((out / "poster.png").is_file())
+            data = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(data["only_seed"], 5)
+            self.assertEqual(data["seeds"], 1)
+
+            bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "nabor.py"),
+                    "Текст",
+                    "--only",
+                    "5",
+                    "--seeds",
+                    "4",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad.returncode, 2)
 
     def test_cli_smoke(self):
         with tempfile.TemporaryDirectory() as tmp:

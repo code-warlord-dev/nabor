@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.1.2"
+VERSION = "0.2.0"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
@@ -218,20 +218,38 @@ def _hex_to_rgb(value: str) -> tuple[int, int, int]:
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[str]:
+    """Перенести текст по словам; слишком длинные слова режем по символам."""
     lines: list[str] = []
     for paragraph in text.split("\n"):
         words = paragraph.split()
         if not words:
             continue
-        current = words[0]
-        for word in words[1:]:
-            candidate = f"{current} {word}"
-            if draw.textlength(candidate, font=font) <= max_w:
-                current = candidate
+        current = ""
+        for word in words:
+            while len(word) > 1 and draw.textlength(word, font=font) > max_w:
+                lo, hi = 1, len(word)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if draw.textlength(word[:mid], font=font) <= max_w:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                if current:
+                    lines.append(current)
+                    current = ""
+                lines.append(word[:lo])
+                word = word[lo:]
+            if not word:
+                continue
+            if not current:
+                current = word
+            elif draw.textlength(f"{current} {word}", font=font) <= max_w:
+                current = f"{current} {word}"
             else:
                 lines.append(current)
                 current = word
-        lines.append(current)
+        if current:
+            lines.append(current)
     return lines
 
 
@@ -343,11 +361,12 @@ def render_poster(spec: dict, size: tuple[int, int] = TILE_SIZE) -> Image.Image:
 
     if "circle_accent" in tricks:
         radius = int(W * rng.uniform(0.10, 0.17))
-        # Вертикальная подпись живёт у правого края — круг ставим слева.
+        # Внизу слева стоит метка «№ seed · mood» — туда круг не ставим.
+        # Вертикальная подпись живёт у правого края — тогда круг слева.
         corners = (
-            ["top-left", "bottom-left"]
+            ["top-left"]
             if "vertical_label" in tricks
-            else ["top-right", "bottom-right", "bottom-left", "top-left"]
+            else ["top-right", "bottom-right", "top-left"]
         )
         corner = rng.choice(corners)
         cx = margin * 0.55 if "left" in corner else W - margin * 0.55
@@ -376,8 +395,22 @@ def render_poster(spec: dict, size: tuple[int, int] = TILE_SIZE) -> Image.Image:
         dot_r = max(int(2 * ss), int(W * 0.007))
         cols, rows_n = (3, 3) if rng.random() < 0.5 else (5, 2)
         step = dot_r * 4
-        ox = margin * 0.55 if rng.random() < 0.5 else W - margin * 0.55 - (cols - 1) * step
-        oy = H - margin * 0.55 - (rows_n - 1) * step if rng.random() < 0.5 else margin * 0.55
+        corners = (
+            ["top-left"]
+            if "vertical_label" in tricks
+            else ["top-right", "bottom-right", "top-left"]
+        )
+        corner = rng.choice(corners)
+        ox = (
+            margin * 0.55
+            if "left" in corner
+            else W - margin * 0.55 - (cols - 1) * step
+        )
+        oy = (
+            margin * 0.55
+            if "top" in corner
+            else H - margin * 0.55 - (rows_n - 1) * step
+        )
         for row in range(rows_n):
             for col in range(cols):
                 dx = ox + col * step
@@ -463,7 +496,12 @@ def render_contact_sheet(
     cap_font = ImageFont.truetype(FONT_SANS_REGULAR, max(10, tile_w // 40))
     cap_bold = ImageFont.truetype(FONT_SANS_BOLD, max(10, tile_w // 40))
 
-    draw.text((pad, 16), f"НАБОР · {mood} · {n} зёрен", font=title_font, fill="#F2EFE6")
+    draw.text(
+        (pad, 16),
+        f"НАБОР · {mood} · {n} {seeds_word(n)}",
+        font=title_font,
+        fill="#F2EFE6",
+    )
     excerpt = text.replace("\\n", " ").replace("\n", " ").strip()
     if len(excerpt) > 64:
         excerpt = excerpt[:63].rstrip() + "…"
@@ -489,6 +527,19 @@ def render_contact_sheet(
     return sheet
 
 
+def seeds_word(n: int) -> str:
+    """Русская форма слова «зерно» для числа n."""
+    n = abs(n) % 100
+    if 11 <= n <= 14:
+        return "зёрен"
+    n %= 10
+    if n == 1:
+        return "зерно"
+    if 2 <= n <= 4:
+        return "зерна"
+    return "зёрен"
+
+
 def render_all(
     text: str,
     mood: str,
@@ -497,13 +548,17 @@ def render_all(
     columns: int = 4,
     tile_size: tuple[int, int] = TILE_SIZE,
     save_posters: bool = True,
+    only: int | None = None,
 ) -> dict:
-    if seeds < 1:
+    if only is not None and only < 0:
+        raise ValueError("seed не может быть отрицательным")
+    if only is None and seeds < 1:
         raise ValueError("нужно хотя бы одно зерно (--seeds ≥ 1)")
     if mood not in MOODS:
         raise ValueError(
             f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
         )
+    seed_list = [only] if only is not None else list(range(seeds))
     out_dir.mkdir(parents=True, exist_ok=True)
     posters_dir = out_dir / "posters"
     if save_posters:
@@ -512,7 +567,7 @@ def render_all(
     specs: list[dict] = []
     posters: list[Image.Image] = []
     manifest_posters: list[dict] = []
-    for seed in range(seeds):
+    for seed in seed_list:
         spec = build_spec(text, mood, seed)
         poster = render_poster(spec, size=tile_size)
         specs.append(spec)
@@ -538,18 +593,26 @@ def render_all(
     sheet_path = out_dir / "contact-sheet.png"
     sheet.save(sheet_path, format="PNG", optimize=True)
 
+    poster_file = None
+    if only is not None:
+        poster_file = "poster.png"
+        posters[0].save(out_dir / poster_file, format="PNG", optimize=True)
+
     manifest = {
         "project": "Набор",
         "version": VERSION,
         "text": text.replace("\\n", "\n").strip(),
         "mood": mood,
         "mood_summary": MOODS[mood]["summary"],
-        "seeds": seeds,
-        "columns": min(columns, seeds),
+        "seeds": len(seed_list),
+        "columns": min(columns, len(seed_list)),
         "tile_size": list(tile_size),
         "contact_sheet": "contact-sheet.png",
+        "poster": poster_file,
         "posters": manifest_posters,
     }
+    if only is not None:
+        manifest["only_seed"] = only
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -568,7 +631,12 @@ def cmd_print_moods() -> None:
 
 
 def cmd_print_summary(manifest: dict) -> None:
-    print(f"Набор {manifest['version']} · настроение «{manifest['mood']}» · {manifest['seeds']} зёрен")
+    print(
+        f"Набор {manifest['version']} · настроение «{manifest['mood']}» · "
+        f"{manifest['seeds']} {seeds_word(manifest['seeds'])}"
+    )
+    if manifest.get("poster"):
+        print(f"Выбранный постер: seed {manifest['only_seed']:02d} → {manifest['poster']}")
     print(f"Правила настроения: {manifest['mood_summary']}")
     for item in manifest["posters"]:
         colors = ", ".join(item["colors"].values())
@@ -596,12 +664,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_MOOD,
         help=f"слово настроения ({', '.join(MOODS)}; по умолчанию: {DEFAULT_MOOD})",
     )
-    parser.add_argument(
+    seed_group = parser.add_mutually_exclusive_group()
+    seed_group.add_argument(
         "-n",
         "--seeds",
         type=int,
         default=16,
         help="число зёрен/постеров (по умолчанию: 16)",
+    )
+    seed_group.add_argument(
+        "--only",
+        type=int,
+        metavar="SEED",
+        help="собрать только один постер с этим seed (poster.png + манифест)",
     )
     parser.add_argument(
         "--columns",
@@ -644,6 +719,7 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=args.out,
             columns=args.columns,
             save_posters=not args.no_posters,
+            only=args.only,
         )
     except ValueError as err:
         print(f"ошибка: {err}", file=sys.stderr)
