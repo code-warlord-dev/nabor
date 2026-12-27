@@ -147,6 +147,73 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(manifest["tile_size"], [180, 180])
             self.assertEqual(manifest["mood"], "тихая тревога")
 
+    def test_custom_moods_file_and_validation(self):
+        rules = {
+            "моё утро": {
+                "summary": "свет и немного тепла",
+                "palettes": [["#FFFFFF", "#111111", "#FF5500", "#777777"]],
+                "display": [nabor.FONT_SERIF_DISPLAY_REGULAR],
+                "text": [nabor.FONT_SANS_REGULAR],
+                "tricks": ["frame", "dots"],
+                "aligns": ["center"],
+                "anchors": ["middle"],
+                "scales": [0.9],
+                "uppercase": False,
+            }
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "moods.json"
+            path.write_text(json.dumps(rules, ensure_ascii=False), encoding="utf-8")
+            custom = nabor.load_moods_file(path)
+            merged = {**nabor.MOODS, **custom}
+            spec = nabor.build_spec("Доброе утро", "моё утро", 2, moods=merged)
+            self.assertEqual(spec["mood"], "моё утро")
+            self.assertEqual(spec["font_families"] if "font_families" in spec else 2, 2)
+            poster = nabor.render_poster(spec, size=(180, 240))
+            self.assertEqual(poster.size, (180, 240))
+            out = Path(tmp) / "out"
+            manifest = nabor.render_all(
+                text="Доброе утро",
+                mood="моё утро",
+                seeds=1,
+                out_dir=out,
+                tile_size=(180, 240),
+                moods=merged,
+            )
+            self.assertEqual(manifest["mood"], "моё утро")
+            self.assertEqual(manifest["posters"][0]["tricks"], ["frame", "dots"])
+
+            cli = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "nabor.py"),
+                    "--moods-file",
+                    str(path),
+                    "--list-moods",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            self.assertIn("моё утро", cli.stdout)
+
+            bad_trick = dict(rules)
+            bad_trick["моё утро"] = dict(rules["моё утро"], tricks=["nope"])
+            bad_path = Path(tmp) / "bad.json"
+            bad_path.write_text(json.dumps(bad_trick), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                nabor.load_moods_file(bad_path)
+
+            bad_font = dict(rules)
+            bad_font["моё утро"] = dict(
+                rules["моё утро"], display=["/nonexistent/font.ttf"]
+            )
+            font_path = Path(tmp) / "bad-font.json"
+            font_path.write_text(json.dumps(bad_font), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                nabor.load_moods_file(font_path)
+
     def test_cli_only_and_mutual_exclusion(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "only-cli"

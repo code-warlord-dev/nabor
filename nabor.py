@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
@@ -256,6 +256,138 @@ def list_moods() -> list[str]:
     return list(MOODS.keys())
 
 
+def _is_hex_color(value: object) -> bool:
+    if not isinstance(value, str) or len(value) != 7 or not value.startswith("#"):
+        return False
+    try:
+        int(value[1:], 16)
+    except ValueError:
+        return False
+    return True
+
+
+def validate_moods(raw: object) -> dict[str, dict]:
+    """Проверить пользовательские настроения из JSON и вернуть нормализованные правила."""
+    if not isinstance(raw, dict):
+        raise ValueError("файл настроений должен быть JSON-объектом {имя: правила}")
+    result: dict[str, dict] = {}
+    required = (
+        "summary",
+        "palettes",
+        "display",
+        "text",
+        "tricks",
+        "aligns",
+        "anchors",
+        "scales",
+    )
+    for raw_name, rules in raw.items():
+        name = str(raw_name).strip()
+        if not name:
+            raise ValueError("пустое имя настроения")
+        if not isinstance(rules, dict):
+            raise ValueError(f"настроение «{name}»: ожидается объект правил")
+        for key in required:
+            if key not in rules:
+                raise ValueError(f"настроение «{name}»: нет поля «{key}»")
+
+        summary = rules["summary"]
+        if not isinstance(summary, str) or not summary.strip():
+            raise ValueError(f"настроение «{name}»: summary должно быть строкой")
+        palettes_raw = rules["palettes"]
+        if not isinstance(palettes_raw, list) or not palettes_raw:
+            raise ValueError(f"настроение «{name}»: palettes должен быть непустым списком")
+        palettes = []
+        for palette in palettes_raw:
+            if (
+                not isinstance(palette, (list, tuple))
+                or len(palette) != 4
+                or not all(_is_hex_color(c) for c in palette)
+            ):
+                raise ValueError(
+                    f"настроение «{name}»: палитра должна состоять из 4 цветов #RRGGBB"
+                )
+            palettes.append(tuple(palette))
+
+        fonts: dict[str, list[str]] = {}
+        for field in ("display", "text"):
+            values = rules[field]
+            if not isinstance(values, list) or not values:
+                raise ValueError(
+                    f"настроение «{name}»: {field} должен быть непустым списком шрифтов"
+                )
+            checked = []
+            for font in values:
+                if not isinstance(font, str) or not Path(font).is_file():
+                    raise ValueError(
+                        f"настроение «{name}»: шрифт не найден: {font!r}"
+                    )
+                checked.append(font)
+            fonts[field] = checked
+
+        tricks = rules["tricks"]
+        if (
+            not isinstance(tricks, list)
+            or not tricks
+            or not all(isinstance(t, str) and t in TRICK_LABELS for t in tricks)
+        ):
+            raise ValueError(
+                f"настроение «{name}»: tricks должны быть непустым списком из "
+                f"{', '.join(TRICK_LABELS)}"
+            )
+        aligns = rules["aligns"]
+        if (
+            not isinstance(aligns, list)
+            or not aligns
+            or not all(a in ("left", "center", "right") for a in aligns)
+        ):
+            raise ValueError(
+                f"настроение «{name}»: aligns — список из left/center/right"
+            )
+        anchors = rules["anchors"]
+        if (
+            not isinstance(anchors, list)
+            or not anchors
+            or not all(a in ("top", "middle", "lower") for a in anchors)
+        ):
+            raise ValueError(
+                f"настроение «{name}»: anchors — список из top/middle/lower"
+            )
+        scales = rules["scales"]
+        if (
+            not isinstance(scales, list)
+            or not scales
+            or not all(isinstance(s, (int, float)) and s > 0 for s in scales)
+        ):
+            raise ValueError(
+                f"настроение «{name}»: scales — непустой список положительных чисел"
+            )
+
+        result[name] = {
+            "summary": summary.strip(),
+            "palettes": palettes,
+            "display": fonts["display"],
+            "text": fonts["text"],
+            "tricks": list(tricks),
+            "aligns": list(aligns),
+            "anchors": list(anchors),
+            "scales": [float(s) for s in scales],
+            "uppercase": bool(rules.get("uppercase", False)),
+        }
+    return result
+
+
+def load_moods_file(path: Path) -> dict[str, dict]:
+    """Прочитать пользовательские настроения из JSON-файла."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as err:
+        raise ValueError(f"не удалось прочитать файл настроений {path}: {err}") from err
+    except json.JSONDecodeError as err:
+        raise ValueError(f"не удалось разобрать JSON настроений: {err}") from err
+    return validate_moods(raw)
+
+
 def split_text(text: str) -> tuple[str, str]:
     """Первая строка — заголовок, остальные — подзаголовок."""
     text = text.replace("\\n", "\n").strip()
@@ -265,13 +397,16 @@ def split_text(text: str) -> tuple[str, str]:
     return lines[0], "\n".join(lines[1:])
 
 
-def build_spec(text: str, mood: str, seed: int) -> dict:
+def build_spec(
+    text: str, mood: str, seed: int, moods: dict[str, dict] | None = None
+) -> dict:
     """Детерминированные правила постера для (текст, настроение, seed)."""
-    if mood not in MOODS:
+    table = MOODS if moods is None else moods
+    if mood not in table:
         raise ValueError(
-            f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
+            f"неизвестное настроение «{mood}» (доступно: {', '.join(table)})"
         )
-    rules = MOODS[mood]
+    rules = table[mood]
     rng = random.Random(f"nabor|{mood}|{seed}")
     palette = rules["palettes"][rng.randrange(len(rules["palettes"]))]
     display = rules["display"][rng.randrange(len(rules["display"]))]
@@ -645,14 +780,16 @@ def render_all(
     save_posters: bool = True,
     only: int | None = None,
     ratio: str = "3:4",
+    moods: dict[str, dict] | None = None,
 ) -> dict:
+    table = MOODS if moods is None else moods
     if only is not None and only < 0:
         raise ValueError("seed не может быть отрицательным")
     if only is None and seeds < 1:
         raise ValueError("нужно хотя бы одно зерно (--seeds ≥ 1)")
-    if mood not in MOODS:
+    if mood not in table:
         raise ValueError(
-            f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
+            f"неизвестное настроение «{mood}» (доступно: {', '.join(table)})"
         )
     if ratio not in RATIOS:
         raise ValueError(
@@ -670,7 +807,7 @@ def render_all(
     posters: list[Image.Image] = []
     manifest_posters: list[dict] = []
     for seed in seed_list:
-        spec = build_spec(text, mood, seed)
+        spec = build_spec(text, mood, seed, moods=table)
         poster = render_poster(spec, size=tile_size)
         specs.append(spec)
         posters.append(poster)
@@ -705,7 +842,7 @@ def render_all(
         "version": VERSION,
         "text": text.replace("\\n", "\n").strip(),
         "mood": mood,
-        "mood_summary": MOODS[mood]["summary"],
+        "mood_summary": table[mood]["summary"],
         "seeds": len(seed_list),
         "columns": min(columns, len(seed_list)),
         "ratio": ratio,
@@ -723,9 +860,10 @@ def render_all(
     return manifest
 
 
-def cmd_print_moods() -> None:
+def cmd_print_moods(moods: dict[str, dict] | None = None) -> None:
+    table = MOODS if moods is None else moods
     print("Настроения (слово → правила):")
-    for name, rules in MOODS.items():
+    for name, rules in table.items():
         print(f"  {name:<10} {rules['summary']}")
         print(f"             приёмы: {', '.join(TRICK_LABELS[t] for t in rules['tricks'])}")
         print(
@@ -766,7 +904,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "-m",
         "--mood",
         default=DEFAULT_MOOD,
-        help=f"слово настроения ({', '.join(MOODS)}; по умолчанию: {DEFAULT_MOOD})",
+        help=f"слово настроения (по умолчанию: {DEFAULT_MOOD}); список — --list-moods",
+    )
+    parser.add_argument(
+        "--moods-file",
+        type=Path,
+        metavar="FILE",
+        help="JSON-файл с пользовательскими настроениями (добавляет или заменяет по имени)",
     )
     seed_group = parser.add_mutually_exclusive_group()
     seed_group.add_argument(
@@ -817,8 +961,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    moods: dict[str, dict] = dict(MOODS)
+    if args.moods_file is not None:
+        try:
+            moods.update(load_moods_file(args.moods_file))
+        except ValueError as err:
+            print(f"ошибка: {err}", file=sys.stderr)
+            return 1
     if args.list_moods:
-        cmd_print_moods()
+        cmd_print_moods(moods)
         return 0
     text = " ".join(args.text) if args.text else DEFAULT_TEXT
     try:
@@ -831,10 +982,17 @@ def main(argv: list[str] | None = None) -> int:
             save_posters=not args.no_posters,
             only=args.only,
             ratio=args.ratio,
+            moods=moods,
         )
     except ValueError as err:
         print(f"ошибка: {err}", file=sys.stderr)
         return 1
+    if args.moods_file is not None:
+        manifest["moods_file"] = str(args.moods_file)
+        (args.out / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
     cmd_print_summary(manifest)
     print()
     print(f"Контактный лист: {args.out / 'contact-sheet.png'}")

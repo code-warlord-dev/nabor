@@ -1,0 +1,16 @@
+{
+  "дневная ясность": {
+    "summary": "светлая ясность, тёплый апельсиновый акцент",
+    "palettes": [
+      ["#F7F8F3", "#1D2621", "#D9822B", "#7D8A82"],
+      ["#F3F6F7", "#162025", "#C96A3B", "#7E8B90"]
+    ],
+    "display": ["/usr/share/fonts/noto/NotoSerifDisplay-Medium.ttf"],
+    "text": ["/usr/share/fonts/liberation/LiberationSans-Regular.ttf"],
+    "tricks": ["thin_rule", "circle_accent", "dots"],
+    "aligns": ["left", "center"],
+    "anchors": ["middle"],
+    "scales": [0.9, 1.0],
+    "uppercase": false
+  }
+}

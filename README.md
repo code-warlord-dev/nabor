@@ -94,6 +94,37 @@ python3 nabor.py "Память — это не архив,\nа умение во
 - Заголовок подбирается по ширине и высоте автоматически; подзаголовок — текстовым шрифтом;
   внизу всегда стоит маленькая метка `№ seed · настроение`.
 
+## Свои настроения
+
+Настроения — это данные. Можно добавить или переопределить настроение своим JSON-файлом
+(`--moods-file`): имя становится новым словом настроения, а правила проверяются при
+загрузке (4 цвета `#RRGGBB` на палитру, 2 семейства шрифтов, приёмы из списка, сетка).
+Готовый пример — [`assets/sample-moods.json`](assets/sample-moods.json).
+
+```json
+{
+  "дневная ясность": {
+    "summary": "светлая ясность, тёплый апельсиновый акцент",
+    "palettes": [["#F7F8F3", "#1D2621", "#D9822B", "#7D8A82"]],
+    "display": ["/usr/share/fonts/noto/NotoSerifDisplay-Medium.ttf"],
+    "text": ["/usr/share/fonts/liberation/LiberationSans-Regular.ttf"],
+    "tricks": ["thin_rule", "circle_accent", "dots"],
+    "aligns": ["left", "center"],
+    "anchors": ["middle"],
+    "scales": [0.9, 1.0],
+    "uppercase": false
+  }
+}
+```
+
+```sh
+python3 nabor.py --moods-file assets/sample-moods.json --list-moods
+python3 nabor.py "Доброе утро" --mood "дневная ясность" --only 1 --moods-file assets/sample-moods.json
+```
+
+Пользовательское настроение с тем же именем, что и встроенное, заменяет его; остальные
+встроенные остаются доступны. Если шрифт или поле указаны неверно — понятная ошибка с кодом 1.
+
 ## Разработка
 
 ```sh
