@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
@@ -186,6 +186,11 @@ def build_spec(text: str, mood: str, seed: int) -> dict:
     scale = rules["scales"][rng.randrange(len(rules["scales"]))]
     trick_count = 2 if rng.random() < 0.65 else 1
     tricks = rng.sample(rules["tricks"], trick_count)
+    # Две близкие линии под заголовком визуально сливаются — не ставим их вместе.
+    if set(tricks) == {"thin_rule", "underline"}:
+        candidates = [name for name in rules["tricks"] if name not in tricks]
+        if candidates:
+            tricks[tricks.index("thin_rule")] = candidates[rng.randrange(len(candidates))]
     tricks.sort(key=lambda name: list(TRICK_LABELS).index(name))
 
     return {
@@ -338,7 +343,13 @@ def render_poster(spec: dict, size: tuple[int, int] = TILE_SIZE) -> Image.Image:
 
     if "circle_accent" in tricks:
         radius = int(W * rng.uniform(0.10, 0.17))
-        corner = rng.choice(["top-right", "bottom-right", "bottom-left", "top-left"])
+        # Вертикальная подпись живёт у правого края — круг ставим слева.
+        corners = (
+            ["top-left", "bottom-left"]
+            if "vertical_label" in tricks
+            else ["top-right", "bottom-right", "bottom-left", "top-left"]
+        )
+        corner = rng.choice(corners)
         cx = margin * 0.55 if "left" in corner else W - margin * 0.55
         cy = margin * 0.55 if "top" in corner else H - margin * 0.55
         draw.ellipse(

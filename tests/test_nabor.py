@@ -30,6 +30,9 @@ class SpecTests(unittest.TestCase):
                 self.assertGreaterEqual(len(spec["tricks"]), 1)
                 self.assertLessEqual(len(spec["tricks"]), 2)
                 self.assertTrue(set(spec["tricks"]).issubset(nabor.MOODS[mood]["tricks"]))
+                self.assertNotEqual(
+                    set(spec["tricks"]), {"thin_rule", "underline"}
+                )
                 self.assertIn(spec["grid"]["align"], nabor.MOODS[mood]["aligns"])
                 self.assertIn(spec["grid"]["anchor"], nabor.MOODS[mood]["anchors"])
 

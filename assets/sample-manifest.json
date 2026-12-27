@@ -1,6 +1,6 @@
 {
   "project": "Набор",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "text": "Память — это не архив,\nа умение возвращаться",
   "mood": "ночной",
   "mood_summary": "тёмная синева, светлая нить, золотой акцент",
@@ -82,12 +82,12 @@
         "muted": "#8E8EA0"
       },
       "tricks": [
-        "thin_rule",
-        "underline"
+        "underline",
+        "vertical_label"
       ],
       "tricks_ru": [
-        "тонкая линия",
-        "подчёркивание"
+        "подчёркивание",
+        "вертикальная подпись"
       ],
       "grid": {
         "align": "left",
@@ -138,12 +138,12 @@
         "muted": "#87999D"
       },
       "tricks": [
-        "thin_rule",
-        "underline"
+        "underline",
+        "dots"
       ],
       "tricks_ru": [
-        "тонкая линия",
-        "подчёркивание"
+        "подчёркивание",
+        "точки"
       ],
       "grid": {
         "align": "center",
