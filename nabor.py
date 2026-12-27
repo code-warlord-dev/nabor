@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+"""Набор — типографский конструктор.
+
+Текст + слово настроения + seed → контактный лист постеров.
+Один seed — один постер с жёсткими ограничениями: 2 семейства шрифтов,
+4 цвета, 1–2 приёма, простая сетка. Никакого редактора и сети.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+VERSION = "0.1.0"
+DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
+DEFAULT_MOOD = "тихий"
+TILE_SIZE = (420, 560)
+
+# Системные шрифты (доступны всем пользователям, поддерживают кириллицу).
+FONT_SERIF_DISPLAY_BLACK = "/usr/share/fonts/noto/NotoSerifDisplay-Black.ttf"
+FONT_SERIF_DISPLAY_BOLD = "/usr/share/fonts/noto/NotoSerifDisplay-Bold.ttf"
+FONT_SERIF_DISPLAY_MEDIUM = "/usr/share/fonts/noto/NotoSerifDisplay-Medium.ttf"
+FONT_SERIF_DISPLAY_REGULAR = "/usr/share/fonts/noto/NotoSerifDisplay-Regular.ttf"
+FONT_SERIF_BOLD = "/usr/share/fonts/noto/NotoSerif-Bold.ttf"
+FONT_SERIF_REGULAR = "/usr/share/fonts/noto/NotoSerif-Regular.ttf"
+FONT_SANS_REGULAR = "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"
+FONT_SANS_BOLD = "/usr/share/fonts/liberation/LiberationSans-Bold.ttf"
+FONT_MONO_REGULAR = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
+FONT_MONO_BOLD = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
+
+FONT_NAMES = {
+    FONT_SERIF_DISPLAY_BLACK: "Noto Serif Display Black",
+    FONT_SERIF_DISPLAY_BOLD: "Noto Serif Display Bold",
+    FONT_SERIF_DISPLAY_MEDIUM: "Noto Serif Display Medium",
+    FONT_SERIF_DISPLAY_REGULAR: "Noto Serif Display Regular",
+    FONT_SERIF_BOLD: "Noto Serif Bold",
+    FONT_SERIF_REGULAR: "Noto Serif Regular",
+    FONT_SANS_REGULAR: "Liberation Sans Regular",
+    FONT_SANS_BOLD: "Liberation Sans Bold",
+    FONT_MONO_REGULAR: "DejaVu Sans Mono Regular",
+    FONT_MONO_BOLD: "DejaVu Sans Mono Bold",
+}
+
+TRICK_LABELS = {
+    "thin_rule": "тонкая линия",
+    "thick_bar": "широкая плашка",
+    "frame": "рамка",
+    "offset_block": "смещённый прямоугольник",
+    "circle_accent": "круг-акцент",
+    "underline": "подчёркивание",
+    "vertical_label": "вертикальная подпись",
+    "dots": "точки",
+}
+
+# Настроение — это слово, которое раскладывается в правила.
+# Палитра: фон, основной цвет текста, акцент, приглушённый.
+MOODS: dict[str, dict] = {
+    "тихий": {
+        "summary": "светлый фон, мягкий контраст, много воздуха",
+        "palettes": [
+            ("#F4EFE6", "#1F2926", "#6B8F84", "#7E8F87"),
+            ("#EEF1EC", "#1E2B2A", "#B08D57", "#7F918B"),
+            ("#F6F2EA", "#24303A", "#8A7FA6", "#8C9299"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_REGULAR, FONT_SERIF_DISPLAY_MEDIUM],
+        "text": [FONT_SANS_REGULAR],
+        "tricks": ["thin_rule", "frame", "underline", "dots", "circle_accent"],
+        "aligns": ["left", "center"],
+        "anchors": ["middle", "lower"],
+        "scales": [0.86, 0.94, 1.0],
+        "uppercase": False,
+    },
+    "громкий": {
+        "summary": "высокий контраст, крупный шрифт, смелые пятна",
+        "palettes": [
+            ("#F5F1E8", "#111111", "#D7263D", "#5B5B5B"),
+            ("#141414", "#F7F3EA", "#F2B134", "#8F8A80"),
+            ("#EFE9DC", "#161616", "#1F5FBF", "#626262"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_BLACK, FONT_SERIF_DISPLAY_BOLD],
+        "text": [FONT_SANS_BOLD],
+        "tricks": [
+            "thick_bar",
+            "offset_block",
+            "underline",
+            "circle_accent",
+            "frame",
+        ],
+        "aligns": ["left"],
+        "anchors": ["top", "middle"],
+        "scales": [0.94, 1.02, 1.1],
+        "uppercase": True,
+    },
+    "тёплый": {
+        "summary": "кремовый, терракота и охра, мягкие круги",
+        "palettes": [
+            ("#F7EADB", "#3A2418", "#C65D3B", "#8E6F5A"),
+            ("#F3E3CE", "#2E2018", "#B7791F", "#8A7463"),
+            ("#FBF3E4", "#3D2B20", "#A44A3F", "#917E6B"),
+        ],
+        "display": [FONT_SERIF_BOLD, FONT_SERIF_REGULAR],
+        "text": [FONT_SANS_REGULAR],
+        "tricks": [
+            "circle_accent",
+            "underline",
+            "dots",
+            "thin_rule",
+            "offset_block",
+        ],
+        "aligns": ["left", "center"],
+        "anchors": ["middle", "lower"],
+        "scales": [0.88, 0.96, 1.02],
+        "uppercase": False,
+    },
+    "строгий": {
+        "summary": "сетка, прямые линии, один акцент",
+        "palettes": [
+            ("#F2F0EB", "#151515", "#1D4E89", "#6A6A6A"),
+            ("#FAFAF7", "#101010", "#B23A2B", "#707070"),
+            ("#E9E7E1", "#181818", "#2F6B4F", "#66625C"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_BOLD, FONT_SERIF_DISPLAY_REGULAR],
+        "text": [FONT_MONO_REGULAR],
+        "tricks": ["thin_rule", "frame", "thick_bar", "underline"],
+        "aligns": ["left"],
+        "anchors": ["top", "middle"],
+        "scales": [0.9, 0.98, 1.04],
+        "uppercase": False,
+    },
+    "ночной": {
+        "summary": "тёмная синева, светлая нить, золотой акцент",
+        "palettes": [
+            ("#0E1A2B", "#F0E6D2", "#D6A84B", "#8B9BB0"),
+            ("#12141C", "#F2EEE4", "#E0B25A", "#8E8EA0"),
+            ("#102026", "#EDE7D8", "#C98A5B", "#87999D"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_REGULAR, FONT_SERIF_DISPLAY_MEDIUM],
+        "text": [FONT_SANS_REGULAR],
+        "tricks": [
+            "circle_accent",
+            "thin_rule",
+            "dots",
+            "vertical_label",
+            "underline",
+        ],
+        "aligns": ["center", "left"],
+        "anchors": ["middle", "lower"],
+        "scales": [0.88, 0.96, 1.02],
+        "uppercase": False,
+    },
+}
+
+
+def list_moods() -> list[str]:
+    return list(MOODS.keys())
+
+
+def split_text(text: str) -> tuple[str, str]:
+    """Первая строка — заголовок, остальные — подзаголовок."""
+    text = text.replace("\\n", "\n").strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError("пустой текст")
+    return lines[0], "\n".join(lines[1:])
+
+
+def build_spec(text: str, mood: str, seed: int) -> dict:
+    """Детерминированные правила постера для (текст, настроение, seed)."""
+    if mood not in MOODS:
+        raise ValueError(
+            f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
+        )
+    rules = MOODS[mood]
+    rng = random.Random(f"nabor|{mood}|{seed}")
+    palette = rules["palettes"][rng.randrange(len(rules["palettes"]))]
+    display = rules["display"][rng.randrange(len(rules["display"]))]
+    text_font = rules["text"][rng.randrange(len(rules["text"]))]
+    align = rules["aligns"][rng.randrange(len(rules["aligns"]))]
+    anchor = rules["anchors"][rng.randrange(len(rules["anchors"]))]
+    scale = rules["scales"][rng.randrange(len(rules["scales"]))]
+    trick_count = 2 if rng.random() < 0.65 else 1
+    tricks = rng.sample(rules["tricks"], trick_count)
+    tricks.sort(key=lambda name: list(TRICK_LABELS).index(name))
+
+    return {
+        "mood": mood,
+        "seed": seed,
+        "text": text.replace("\\n", "\n").strip(),
+        "display_font": display,
+        "text_font": text_font,
+        "fonts": [FONT_NAMES[display], FONT_NAMES[text_font]],
+        "colors": {
+            "bg": palette[0],
+            "fg": palette[1],
+            "accent": palette[2],
+            "muted": palette[3],
+        },
+        "tricks": tricks,
+        "grid": {"align": align, "anchor": anchor, "scale": scale},
+        "uppercase": bool(rules["uppercase"]),
+    }
+
+
+def _hex_to_rgb(value: str) -> tuple[int, int, int]:
+    value = value.lstrip("#")
+    return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[str]:
+    lines: list[str] = []
+    for paragraph in text.split("\n"):
+        words = paragraph.split()
+        if not words:
+            continue
+        current = words[0]
+        for word in words[1:]:
+            candidate = f"{current} {word}"
+            if draw.textlength(candidate, font=font) <= max_w:
+                current = candidate
+            else:
+                lines.append(current)
+                current = word
+        lines.append(current)
+    return lines
+
+
+def _fit(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font_path: str,
+    max_w: float,
+    max_h: float,
+    start_size: int,
+    min_size: int,
+    line_factor: float,
+) -> tuple[ImageFont.FreeTypeFont, list[str], int]:
+    size = start_size
+    while True:
+        font = ImageFont.truetype(font_path, size)
+        lines = _wrap(draw, text, font, max_w)
+        line_h = int(round(size * line_factor))
+        if lines and len(lines) * line_h <= max_h:
+            return font, lines, line_h
+        if size <= min_size:
+            return font, lines, line_h
+        size = max(min_size, size - max(2, size // 14))
+
+
+def _text_width(draw: ImageDraw.ImageDraw, lines: list[str], font: ImageFont.FreeTypeFont) -> float:
+    return max((draw.textlength(line, font=font) for line in lines), default=0.0)
+
+
+def render_poster(spec: dict, size: tuple[int, int] = TILE_SIZE) -> Image.Image:
+    """Нарисовать один постер по спецификации (с 2× суперсэмплингом)."""
+    ss = 2
+    final_w, final_h = size
+    W, H = final_w * ss, final_h * ss
+    c = {key: _hex_to_rgb(val) for key, val in spec["colors"].items()}
+    bg, fg, accent, muted = c["bg"], c["fg"], c["accent"], c["muted"]
+
+    img = Image.new("RGB", (W, H), bg)
+    draw = ImageDraw.Draw(img)
+
+    margin = int(W * 0.10)
+    content_w = W - 2 * margin
+    title_text, subtitle_text = split_text(spec["text"])
+    if spec["uppercase"]:
+        title_text = title_text.upper()
+        subtitle_text = subtitle_text.upper()
+
+    scale = spec["grid"]["scale"]
+    start_size = int(H * 0.16 * scale)
+    title_font, title_lines, title_line_h = _fit(
+        draw,
+        title_text,
+        spec["display_font"],
+        content_w,
+        H * 0.50,
+        start_size=start_size,
+        min_size=int(H * 0.045),
+        line_factor=0.98,
+    )
+
+    subtitle_font = None
+    subtitle_lines: list[str] = []
+    subtitle_line_h = 0
+    if subtitle_text:
+        subtitle_size = int(H * 0.042 * min(scale, 1.05))
+        subtitle_font = ImageFont.truetype(spec["text_font"], subtitle_size)
+        subtitle_lines = _wrap(draw, subtitle_text, subtitle_font, content_w)
+        subtitle_line_h = int(round(subtitle_size * 1.3))
+
+    title_w = _text_width(draw, title_lines, title_font)
+    title_h = len(title_lines) * title_line_h
+    gap = int(H * 0.045)
+    subtitle_h = (
+        len(subtitle_lines) * subtitle_line_h if subtitle_lines else 0
+    )
+    total_h = title_h + (gap + subtitle_h if subtitle_lines else 0)
+
+    anchor_factor = {"top": 0.14, "middle": 0.47, "lower": 0.70}[spec["grid"]["anchor"]]
+    y = int((H - total_h - margin) * anchor_factor) + margin
+    y = max(margin, min(y, H - margin - total_h))
+
+    align = spec["grid"]["align"]
+
+    def x_for(width: float) -> float:
+        if align == "center":
+            return margin + (content_w - width) / 2
+        if align == "right":
+            return margin + content_w - width
+        return float(margin)
+
+    tricks = set(spec["tricks"])
+    rng = random.Random(f"nabor|{spec['mood']}|{spec['seed']}|layout")
+
+    # Фоновые приёмы (не перекрывают смысл, если рисуются до текста).
+    if "offset_block" in tricks:
+        block_w = int(content_w * rng.uniform(0.30, 0.42))
+        block_h = int(H * rng.uniform(0.09, 0.14))
+        corner = rng.choice(["top-right", "bottom-right", "top-left", "bottom-left"])
+        bx = margin + (content_w - block_w if "right" in corner else 0)
+        by = margin * 0.45 if "top" in corner else H - margin * 0.45 - block_h
+        draw.rectangle([bx, by, bx + block_w, by + block_h], fill=accent)
+        # Тонкая тень-смещение приглушённым цветом.
+        off = int(4 * ss)
+        draw.rectangle(
+            [bx + off, by + off, bx + block_w + off, by + block_h + off],
+            outline=muted,
+            width=max(1, ss),
+        )
+
+    if "circle_accent" in tricks:
+        radius = int(W * rng.uniform(0.10, 0.17))
+        corner = rng.choice(["top-right", "bottom-right", "bottom-left", "top-left"])
+        cx = margin * 0.55 if "left" in corner else W - margin * 0.55
+        cy = margin * 0.55 if "top" in corner else H - margin * 0.55
+        draw.ellipse(
+            [cx - radius, cy - radius, cx + radius, cy + radius],
+            fill=accent,
+        )
+
+    if "frame" in tricks:
+        inset = int(margin * 0.42)
+        draw.rectangle(
+            [inset, inset, W - inset, H - inset],
+            outline=accent,
+            width=max(2, int(2.2 * ss)),
+        )
+
+    if "thick_bar" in tricks:
+        bar_w = int(content_w * rng.uniform(0.42, 0.58))
+        bar_h = max(int(5 * ss), int(H * 0.018))
+        bx = margin if align != "right" else margin + content_w - bar_w
+        by = margin * 0.55 if spec["grid"]["anchor"] != "top" else H - margin * 0.75
+        draw.rectangle([bx, by, bx + bar_w, by + bar_h], fill=accent)
+
+    if "dots" in tricks:
+        dot_r = max(int(2 * ss), int(W * 0.007))
+        cols, rows_n = (3, 3) if rng.random() < 0.5 else (5, 2)
+        step = dot_r * 4
+        ox = margin * 0.55 if rng.random() < 0.5 else W - margin * 0.55 - (cols - 1) * step
+        oy = H - margin * 0.55 - (rows_n - 1) * step if rng.random() < 0.5 else margin * 0.55
+        for row in range(rows_n):
+            for col in range(cols):
+                dx = ox + col * step
+                dy = oy + row * step
+                draw.ellipse([dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r], fill=accent)
+
+    if "thin_rule" in tricks:
+        rule_y = min(H - margin * 0.6, y + title_h + gap * 0.45)
+        draw.rectangle(
+            [margin, rule_y, margin + content_w, rule_y + max(2, int(1.5 * ss))],
+            fill=accent,
+        )
+
+    # Заголовок.
+    ty = y
+    for line in title_lines:
+        lx = x_for(draw.textlength(line, font=title_font))
+        draw.text((lx, ty), line, font=title_font, fill=fg)
+        ty += title_line_h
+
+    if "underline" in tricks:
+        under_y = y + title_h + int(3 * ss)
+        uw = max(title_w, content_w * 0.28)
+        ux = x_for(uw)
+        draw.rectangle(
+            [ux, under_y, ux + uw, under_y + max(3, int(3 * ss))],
+            fill=accent,
+        )
+
+    # Подзаголовок.
+    if subtitle_font is not None and subtitle_lines:
+        sy = y + title_h + gap
+        for line in subtitle_lines:
+            lx = x_for(draw.textlength(line, font=subtitle_font))
+            draw.text((lx, sy), line, font=subtitle_font, fill=muted)
+            sy += subtitle_line_h
+
+    # Маленькая подпись всегда есть и добавляет приглушённый цвет.
+    label_font = ImageFont.truetype(FONT_SANS_REGULAR, max(10, int(H * 0.027)))
+    label = f"№ {spec['seed']:02d} · {spec['mood']}"
+    draw.text((margin, H - margin * 0.72), label, font=label_font, fill=muted)
+
+    if "vertical_label" in tricks:
+        vtext = f"НАБОР · {spec['mood'].upper()} · {spec['seed']:02d}"
+        vfont = ImageFont.truetype(FONT_MONO_REGULAR, max(10, int(H * 0.025)))
+        bbox = draw.textbbox((0, 0), vtext, font=vfont)
+        tw, th = bbox[2] - bbox[0] + 8, bbox[3] - bbox[1] + 8
+        layer = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+        ldraw = ImageDraw.Draw(layer)
+        ldraw.text((4, 4 - bbox[1]), vtext, font=vfont, fill=accent + (255,))
+        rot = layer.rotate(90, expand=True)
+        img.paste(rot, (W - margin // 2, margin), rot)
+
+    return img.resize((final_w, final_h), Image.Resampling.LANCZOS)
+
+
+def render_contact_sheet(
+    specs: list[dict],
+    posters: list[Image.Image],
+    mood: str,
+    text: str,
+    columns: int = 4,
+) -> Image.Image:
+    if not posters:
+        raise ValueError("нет постеров")
+    tile_w, tile_h = posters[0].size
+    n = len(posters)
+    columns = max(1, min(columns, n))
+    rows = math.ceil(n / columns)
+    pad, gap, caption_h, header_h = 24, 16, 28, 82
+    sheet_w = pad * 2 + columns * tile_w + (columns - 1) * gap
+    sheet_h = (
+        header_h
+        + rows * (tile_h + caption_h)
+        + (rows - 1) * gap
+        + pad
+    )
+    sheet = Image.new("RGB", (sheet_w, sheet_h), "#17181A")
+    draw = ImageDraw.Draw(sheet)
+
+    title_font = ImageFont.truetype(FONT_SANS_BOLD, max(16, tile_w // 20))
+    sub_font = ImageFont.truetype(FONT_SANS_REGULAR, max(11, tile_w // 34))
+    cap_font = ImageFont.truetype(FONT_SANS_REGULAR, max(10, tile_w // 40))
+    cap_bold = ImageFont.truetype(FONT_SANS_BOLD, max(10, tile_w // 40))
+
+    draw.text((pad, 16), f"НАБОР · {mood} · {n} зёрен", font=title_font, fill="#F2EFE6")
+    excerpt = text.replace("\\n", " ").replace("\n", " ").strip()
+    if len(excerpt) > 64:
+        excerpt = excerpt[:63].rstrip() + "…"
+    draw.text((pad, 18 + title_font.size + 4), f"«{excerpt}»", font=sub_font, fill="#9B9C9F")
+
+    for index, (spec, poster) in enumerate(zip(specs, posters)):
+        row, col = divmod(index, columns)
+        x = pad + col * (tile_w + gap)
+        y = header_h + row * (tile_h + caption_h + gap)
+        sheet.paste(poster, (x, y))
+        accent = spec["colors"]["accent"]
+        seed_text = f"#{spec['seed']:02d}"
+        draw.text((x, y + tile_h + 6), seed_text, font=cap_bold, fill=accent)
+        seed_w = draw.textlength(seed_text, font=cap_bold)
+        tricks_text = " + ".join(TRICK_LABELS[t] for t in spec["tricks"])
+        draw.text(
+            (x + seed_w + 8, y + tile_h + 6),
+            f"{spec['grid']['align']}/{spec['grid']['anchor']} · {tricks_text}",
+            font=cap_font,
+            fill="#B9BABD",
+        )
+
+    return sheet
+
+
+def render_all(
+    text: str,
+    mood: str,
+    seeds: int,
+    out_dir: Path,
+    columns: int = 4,
+    tile_size: tuple[int, int] = TILE_SIZE,
+    save_posters: bool = True,
+) -> dict:
+    if seeds < 1:
+        raise ValueError("нужно хотя бы одно зерно (--seeds ≥ 1)")
+    if mood not in MOODS:
+        raise ValueError(
+            f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
+        )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    posters_dir = out_dir / "posters"
+    if save_posters:
+        posters_dir.mkdir(parents=True, exist_ok=True)
+
+    specs: list[dict] = []
+    posters: list[Image.Image] = []
+    manifest_posters: list[dict] = []
+    for seed in range(seeds):
+        spec = build_spec(text, mood, seed)
+        poster = render_poster(spec, size=tile_size)
+        specs.append(spec)
+        posters.append(poster)
+        file_rel = None
+        if save_posters:
+            file_rel = f"posters/seed-{seed:02d}.png"
+            poster.save(out_dir / file_rel, format="PNG", optimize=True)
+        manifest_posters.append(
+            {
+                "seed": seed,
+                "fonts": spec["fonts"],
+                "font_families": 2,
+                "colors": spec["colors"],
+                "tricks": spec["tricks"],
+                "tricks_ru": [TRICK_LABELS[t] for t in spec["tricks"]],
+                "grid": spec["grid"],
+                "file": file_rel,
+            }
+        )
+
+    sheet = render_contact_sheet(specs, posters, mood, text, columns=columns)
+    sheet_path = out_dir / "contact-sheet.png"
+    sheet.save(sheet_path, format="PNG", optimize=True)
+
+    manifest = {
+        "project": "Набор",
+        "version": VERSION,
+        "text": text.replace("\\n", "\n").strip(),
+        "mood": mood,
+        "mood_summary": MOODS[mood]["summary"],
+        "seeds": seeds,
+        "columns": min(columns, seeds),
+        "tile_size": list(tile_size),
+        "contact_sheet": "contact-sheet.png",
+        "posters": manifest_posters,
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def cmd_print_moods() -> None:
+    print("Настроения (слово → правила):")
+    for name, rules in MOODS.items():
+        print(f"  {name:<10} {rules['summary']}")
+        print(f"             приёмы: {', '.join(TRICK_LABELS[t] for t in rules['tricks'])}")
+        print(
+            f"             шрифты: {', '.join(FONT_NAMES[f] for f in rules['display'] + rules['text'])}"
+        )
+
+
+def cmd_print_summary(manifest: dict) -> None:
+    print(f"Набор {manifest['version']} · настроение «{manifest['mood']}» · {manifest['seeds']} зёрен")
+    print(f"Правила настроения: {manifest['mood_summary']}")
+    for item in manifest["posters"]:
+        colors = ", ".join(item["colors"].values())
+        print(
+            f"  #{item['seed']:02d}  шрифты: {' + '.join(item['fonts'])} · "
+            f"цвета: {colors} · "
+            f"сетка: {item['grid']['align']}/{item['grid']['anchor']} × {item['grid']['scale']} · "
+            f"приёмы: {' + '.join(item['tricks_ru'])}"
+        )
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="nabor",
+        description="Набор — типографский конструктор: текст + настроение + seed → контактный лист.",
+    )
+    parser.add_argument(
+        "text",
+        nargs="*",
+        help=f"текст постера (по умолчанию: {DEFAULT_TEXT!r}); первая строка — заголовок",
+    )
+    parser.add_argument(
+        "-m",
+        "--mood",
+        default=DEFAULT_MOOD,
+        help=f"слово настроения ({', '.join(MOODS)}; по умолчанию: {DEFAULT_MOOD})",
+    )
+    parser.add_argument(
+        "-n",
+        "--seeds",
+        type=int,
+        default=16,
+        help="число зёрен/постеров (по умолчанию: 16)",
+    )
+    parser.add_argument(
+        "--columns",
+        type=int,
+        default=4,
+        help="колонок в контактном листе (по умолчанию: 4)",
+    )
+    parser.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        default=Path("nabor-out"),
+        help="каталог результата (по умолчанию: nabor-out)",
+    )
+    parser.add_argument(
+        "--no-posters",
+        action="store_true",
+        help="не сохранять отдельные постеры, только контактный лист и манифест",
+    )
+    parser.add_argument(
+        "--list-moods",
+        action="store_true",
+        help="показать настроения и их правила и выйти",
+    )
+    parser.add_argument("--version", action="version", version=f"nabor {VERSION}")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.list_moods:
+        cmd_print_moods()
+        return 0
+    text = " ".join(args.text) if args.text else DEFAULT_TEXT
+    try:
+        manifest = render_all(
+            text=text,
+            mood=args.mood,
+            seeds=args.seeds,
+            out_dir=args.out,
+            columns=args.columns,
+            save_posters=not args.no_posters,
+        )
+    except ValueError as err:
+        print(f"ошибка: {err}", file=sys.stderr)
+        return 1
+    cmd_print_summary(manifest)
+    print()
+    print(f"Контактный лист: {args.out / 'contact-sheet.png'}")
+    print(f"Манифест:        {args.out / 'manifest.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

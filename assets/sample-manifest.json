@@ -1,0 +1,458 @@
+{
+  "project": "Набор",
+  "version": "0.1.0",
+  "text": "Память — это не архив,\nа умение возвращаться",
+  "mood": "ночной",
+  "mood_summary": "тёмная синева, светлая нить, золотой акцент",
+  "seeds": 16,
+  "columns": 4,
+  "tile_size": [
+    420,
+    560
+  ],
+  "contact_sheet": "contact-sheet.png",
+  "posters": [
+    {
+      "seed": 0,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "thin_rule",
+        "vertical_label"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "вертикальная подпись"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 0.88
+      },
+      "file": "posters/seed-00.png"
+    },
+    {
+      "seed": 1,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#0E1A2B",
+        "fg": "#F0E6D2",
+        "accent": "#D6A84B",
+        "muted": "#8B9BB0"
+      },
+      "tricks": [
+        "thin_rule",
+        "circle_accent"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "круг-акцент"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 0.96
+      },
+      "file": "posters/seed-01.png"
+    },
+    {
+      "seed": 2,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "thin_rule",
+        "underline"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "подчёркивание"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "lower",
+        "scale": 0.96
+      },
+      "file": "posters/seed-02.png"
+    },
+    {
+      "seed": 3,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "thin_rule",
+        "dots"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "точки"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 0.96
+      },
+      "file": "posters/seed-03.png"
+    },
+    {
+      "seed": 4,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "thin_rule",
+        "underline"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "подчёркивание"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 1.02
+      },
+      "file": "posters/seed-04.png"
+    },
+    {
+      "seed": 5,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "underline"
+      ],
+      "tricks_ru": [
+        "подчёркивание"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "middle",
+        "scale": 0.96
+      },
+      "file": "posters/seed-05.png"
+    },
+    {
+      "seed": 6,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "underline",
+        "dots"
+      ],
+      "tricks_ru": [
+        "подчёркивание",
+        "точки"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 0.96
+      },
+      "file": "posters/seed-06.png"
+    },
+    {
+      "seed": 7,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "underline",
+        "vertical_label"
+      ],
+      "tricks_ru": [
+        "подчёркивание",
+        "вертикальная подпись"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 1.02
+      },
+      "file": "posters/seed-07.png"
+    },
+    {
+      "seed": 8,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#102026",
+        "fg": "#EDE7D8",
+        "accent": "#C98A5B",
+        "muted": "#87999D"
+      },
+      "tricks": [
+        "circle_accent",
+        "dots"
+      ],
+      "tricks_ru": [
+        "круг-акцент",
+        "точки"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "middle",
+        "scale": 0.88
+      },
+      "file": "posters/seed-08.png"
+    },
+    {
+      "seed": 9,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#0E1A2B",
+        "fg": "#F0E6D2",
+        "accent": "#D6A84B",
+        "muted": "#8B9BB0"
+      },
+      "tricks": [
+        "thin_rule",
+        "circle_accent"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "круг-акцент"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "middle",
+        "scale": 0.88
+      },
+      "file": "posters/seed-09.png"
+    },
+    {
+      "seed": 10,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "circle_accent",
+        "underline"
+      ],
+      "tricks_ru": [
+        "круг-акцент",
+        "подчёркивание"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 1.02
+      },
+      "file": "posters/seed-10.png"
+    },
+    {
+      "seed": 11,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#0E1A2B",
+        "fg": "#F0E6D2",
+        "accent": "#D6A84B",
+        "muted": "#8B9BB0"
+      },
+      "tricks": [
+        "circle_accent"
+      ],
+      "tricks_ru": [
+        "круг-акцент"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "middle",
+        "scale": 1.02
+      },
+      "file": "posters/seed-11.png"
+    },
+    {
+      "seed": 12,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "circle_accent",
+        "vertical_label"
+      ],
+      "tricks_ru": [
+        "круг-акцент",
+        "вертикальная подпись"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "lower",
+        "scale": 0.88
+      },
+      "file": "posters/seed-12.png"
+    },
+    {
+      "seed": 13,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#0E1A2B",
+        "fg": "#F0E6D2",
+        "accent": "#D6A84B",
+        "muted": "#8B9BB0"
+      },
+      "tricks": [
+        "circle_accent",
+        "dots"
+      ],
+      "tricks_ru": [
+        "круг-акцент",
+        "точки"
+      ],
+      "grid": {
+        "align": "left",
+        "anchor": "middle",
+        "scale": 0.96
+      },
+      "file": "posters/seed-13.png"
+    },
+    {
+      "seed": 14,
+      "fonts": [
+        "Noto Serif Display Regular",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "thin_rule",
+        "circle_accent"
+      ],
+      "tricks_ru": [
+        "тонкая линия",
+        "круг-акцент"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "lower",
+        "scale": 1.02
+      },
+      "file": "posters/seed-14.png"
+    },
+    {
+      "seed": 15,
+      "fonts": [
+        "Noto Serif Display Medium",
+        "Liberation Sans Regular"
+      ],
+      "font_families": 2,
+      "colors": {
+        "bg": "#12141C",
+        "fg": "#F2EEE4",
+        "accent": "#E0B25A",
+        "muted": "#8E8EA0"
+      },
+      "tricks": [
+        "dots"
+      ],
+      "tricks_ru": [
+        "точки"
+      ],
+      "grid": {
+        "align": "center",
+        "anchor": "lower",
+        "scale": 1.02
+      },
+      "file": "posters/seed-15.png"
+    }
+  ]
+}
