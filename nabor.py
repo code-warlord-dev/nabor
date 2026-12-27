@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
