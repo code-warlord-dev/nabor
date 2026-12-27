@@ -101,7 +101,42 @@ class RenderTests(unittest.TestCase):
             self.assertTrue((out / "poster.png").is_file())
             self.assertTrue((out / "contact-sheet.png").is_file())
             self.assertTrue((out / "posters" / "seed-07.png").is_file())
+            self.assertTrue((out / "spec.json").is_file())
             self.assertFalse((out / "posters" / "seed-00.png").exists())
+
+            # spec.json можно поправить и перерисовать точный постер через --spec.
+            spec = nabor.load_spec(out / "spec.json")
+            self.assertEqual(spec["seed"], 7)
+            spec["tricks"] = ["frame"]
+            spec_path = out / "edited-spec.json"
+            spec_path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            out2 = Path(tmp) / "from-spec"
+            rendered = nabor.render_spec(nabor.load_spec(spec_path), out2, ratio="3:4", tile_size=(180, 240))
+            self.assertTrue(rendered["spec"])
+            self.assertEqual(rendered["posters"][0]["tricks"], ["frame"])
+            self.assertTrue((out2 / "poster.png").is_file())
+
+            cli = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "nabor.py"),
+                    "--spec",
+                    str(spec_path),
+                    "--out",
+                    str(Path(tmp) / "from-spec-cli"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(cli.returncode, 0, cli.stderr)
+            self.assertIn("своя спецификация", cli.stdout)
+
+            bad_spec = dict(spec, colors={"bg": "#000000", "fg": "#ffffff", "accent": "red", "muted": "#777777"})
+            bad_path = Path(tmp) / "bad-spec.json"
+            bad_path.write_text(json.dumps(bad_spec), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                nabor.load_spec(bad_path)
 
     def test_long_single_line_and_latin_texts_render(self):
         samples = [

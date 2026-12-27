@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
@@ -771,6 +771,156 @@ def render_contact_sheet(
     return sheet
 
 
+def spec_to_jsonable(spec: dict) -> dict:
+    """Сериализуемое представление полной спецификации постера."""
+    return {
+        "text": spec["text"],
+        "mood": spec["mood"],
+        "seed": spec["seed"],
+        "display_font": spec["display_font"],
+        "text_font": spec["text_font"],
+        "colors": spec["colors"],
+        "tricks": spec["tricks"],
+        "grid": spec["grid"],
+        "uppercase": bool(spec.get("uppercase", False)),
+    }
+
+
+def validate_spec(raw: object) -> dict:
+    """Проверить JSON-спецификацию одного постера и вернуть полный spec."""
+    if not isinstance(raw, dict):
+        raise ValueError("спецификация должна быть JSON-объектом")
+    for key in ("text", "colors", "display_font", "text_font", "tricks", "grid"):
+        if key not in raw:
+            raise ValueError(f"в спецификации нет поля «{key}»")
+    text = raw["text"]
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text в спецификации должно быть непустой строкой")
+    seed = raw.get("seed", 0)
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
+        raise ValueError("seed в спецификации — целое неотрицательное число")
+    mood = str(raw.get("mood", "custom")).strip() or "custom"
+
+    fonts: dict[str, str] = {}
+    for field in ("display_font", "text_font"):
+        font = raw[field]
+        if not isinstance(font, str) or not Path(font).is_file():
+            raise ValueError(f"шрифт не найден ({field}): {font!r}")
+        fonts[field] = font
+
+    colors = raw["colors"]
+    if not isinstance(colors, dict):
+        raise ValueError("colors в спецификации должно быть объектом")
+    normalized_colors = {}
+    for role in ("bg", "fg", "accent", "muted"):
+        value = colors.get(role)
+        if not _is_hex_color(value):
+            raise ValueError(f"цвет {role} должен быть #RRGGBB")
+        normalized_colors[role] = value
+
+    tricks = raw["tricks"]
+    if (
+        not isinstance(tricks, list)
+        or not (1 <= len(tricks) <= 2)
+        or not all(isinstance(t, str) and t in TRICK_LABELS for t in tricks)
+    ):
+        raise ValueError(
+            f"tricks — список из 1–2 приёмов: {', '.join(TRICK_LABELS)}"
+        )
+    if len(set(tricks)) != len(tricks):
+        raise ValueError("tricks не должны повторяться")
+    if set(tricks) == {"thin_rule", "underline"}:
+        raise ValueError("тонкая линия и подчёркивание не ставятся вместе")
+
+    grid = raw["grid"]
+    if not isinstance(grid, dict):
+        raise ValueError("grid в спецификации должно быть объектом")
+    align = grid.get("align", "left")
+    anchor = grid.get("anchor", "middle")
+    scale = grid.get("scale", 0.95)
+    if align not in ("left", "center", "right"):
+        raise ValueError("grid.align — left, center или right")
+    if anchor not in ("top", "middle", "lower"):
+        raise ValueError("grid.anchor — top, middle или lower")
+    if not isinstance(scale, (int, float)) or isinstance(scale, bool) or scale <= 0:
+        raise ValueError("grid.scale — положительное число")
+
+    return {
+        "mood": mood,
+        "seed": seed,
+        "text": text.replace("\\n", "\n").strip(),
+        "display_font": fonts["display_font"],
+        "text_font": fonts["text_font"],
+        "fonts": [
+            FONT_NAMES.get(fonts["display_font"], fonts["display_font"]),
+            FONT_NAMES.get(fonts["text_font"], fonts["text_font"]),
+        ],
+        "colors": normalized_colors,
+        "tricks": list(tricks),
+        "grid": {"align": align, "anchor": anchor, "scale": float(scale)},
+        "uppercase": bool(raw.get("uppercase", False)),
+    }
+
+
+def load_spec(path: Path) -> dict:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as err:
+        raise ValueError(f"не удалось прочитать спецификацию {path}: {err}") from err
+    except json.JSONDecodeError as err:
+        raise ValueError(f"не удалось разобрать JSON спецификации: {err}") from err
+    return validate_spec(raw)
+
+
+def render_spec(
+    spec: dict,
+    out_dir: Path,
+    ratio: str = "3:4",
+    tile_size: tuple[int, int] | None = None,
+) -> dict:
+    if ratio not in RATIOS:
+        raise ValueError(
+            f"неизвестный формат «{ratio}» (доступно: {', '.join(RATIOS)})"
+        )
+    if tile_size is None:
+        tile_size = RATIOS[ratio]
+    poster = render_poster(spec, size=tile_size)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    poster.save(out_dir / "poster.png", format="PNG", optimize=True)
+    manifest = {
+        "project": "Набор",
+        "version": VERSION,
+        "text": spec["text"],
+        "mood": spec["mood"],
+        "mood_summary": "своя спецификация",
+        "seeds": 1,
+        "only_seed": spec["seed"],
+        "columns": 1,
+        "ratio": ratio,
+        "tile_size": list(tile_size),
+        "contact_sheet": None,
+        "poster": "poster.png",
+        "spec": True,
+        "posters": [
+            {
+                "seed": spec["seed"],
+                "fonts": spec["fonts"],
+                "font_families": 2,
+                "colors": spec["colors"],
+                "tricks": spec["tricks"],
+                "tricks_ru": [TRICK_LABELS[t] for t in spec["tricks"]],
+                "grid": spec["grid"],
+                "file": "poster.png",
+            }
+        ],
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
 def seeds_word(n: int) -> str:
     """Русская форма слова «зерно» для числа n."""
     n = abs(n) % 100
@@ -848,9 +998,15 @@ def render_all(
     sheet.save(sheet_path, format="PNG", optimize=True)
 
     poster_file = None
+    spec_file = None
     if only is not None:
         poster_file = "poster.png"
         posters[0].save(out_dir / poster_file, format="PNG", optimize=True)
+        spec_file = "spec.json"
+        (out_dir / spec_file).write_text(
+            json.dumps(spec_to_jsonable(specs[0]), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     manifest = {
         "project": "Набор",
@@ -864,6 +1020,7 @@ def render_all(
         "tile_size": list(tile_size),
         "contact_sheet": "contact-sheet.png",
         "poster": poster_file,
+        "spec": spec_file,
         "posters": manifest_posters,
     }
     if only is not None:
@@ -927,6 +1084,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="FILE",
         help="JSON-файл с пользовательскими настроениями (добавляет или заменяет по имени)",
     )
+    parser.add_argument(
+        "--spec",
+        type=Path,
+        metavar="FILE",
+        help="JSON-спецификация одного постера (например, spec.json из --only) → poster.png",
+    )
     seed_group = parser.add_mutually_exclusive_group()
     seed_group.add_argument(
         "-n",
@@ -985,6 +1148,18 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.list_moods:
         cmd_print_moods(moods)
+        return 0
+    if args.spec is not None:
+        try:
+            spec = load_spec(args.spec)
+            manifest = render_spec(spec, args.out, ratio=args.ratio)
+        except ValueError as err:
+            print(f"ошибка: {err}", file=sys.stderr)
+            return 1
+        cmd_print_summary(manifest)
+        print()
+        print(f"Постер:  {args.out / 'poster.png'}")
+        print(f"Манифест: {args.out / 'manifest.json'}")
         return 0
     text = " ".join(args.text) if args.text else DEFAULT_TEXT
     try:
