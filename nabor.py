@@ -17,16 +17,25 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
+RATIOS: dict[str, tuple[int, int]] = {
+    "3:4": (420, 560),
+    "4:5": (440, 550),
+    "1:1": (480, 480),
+    "2:3": (400, 600),
+    "9:16": (360, 640),
+}
 
 # Системные шрифты (доступны всем пользователям, поддерживают кириллицу).
 FONT_SERIF_DISPLAY_BLACK = "/usr/share/fonts/noto/NotoSerifDisplay-Black.ttf"
 FONT_SERIF_DISPLAY_BOLD = "/usr/share/fonts/noto/NotoSerifDisplay-Bold.ttf"
 FONT_SERIF_DISPLAY_MEDIUM = "/usr/share/fonts/noto/NotoSerifDisplay-Medium.ttf"
 FONT_SERIF_DISPLAY_REGULAR = "/usr/share/fonts/noto/NotoSerifDisplay-Regular.ttf"
+FONT_SERIF_DISPLAY_LIGHT = "/usr/share/fonts/noto/NotoSerifDisplay-Light.ttf"
+FONT_SERIF_DISPLAY_THIN = "/usr/share/fonts/noto/NotoSerifDisplay-Thin.ttf"
 FONT_SERIF_BOLD = "/usr/share/fonts/noto/NotoSerif-Bold.ttf"
 FONT_SERIF_REGULAR = "/usr/share/fonts/noto/NotoSerif-Regular.ttf"
 FONT_SANS_REGULAR = "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"
@@ -39,6 +48,8 @@ FONT_NAMES = {
     FONT_SERIF_DISPLAY_BOLD: "Noto Serif Display Bold",
     FONT_SERIF_DISPLAY_MEDIUM: "Noto Serif Display Medium",
     FONT_SERIF_DISPLAY_REGULAR: "Noto Serif Display Regular",
+    FONT_SERIF_DISPLAY_LIGHT: "Noto Serif Display Light",
+    FONT_SERIF_DISPLAY_THIN: "Noto Serif Display Thin",
     FONT_SERIF_BOLD: "Noto Serif Bold",
     FONT_SERIF_REGULAR: "Noto Serif Regular",
     FONT_SANS_REGULAR: "Liberation Sans Regular",
@@ -152,6 +163,90 @@ MOODS: dict[str, dict] = {
         "aligns": ["center", "left"],
         "anchors": ["middle", "lower"],
         "scales": [0.88, 0.96, 1.02],
+        "uppercase": False,
+    },
+    "тихая тревога": {
+        "summary": "холодная бумага, тонкий штрих, беспокойный ржавый акцент",
+        "palettes": [
+            ("#E8E6E1", "#1B222A", "#B5533C", "#7D858C"),
+            ("#DCE0E2", "#151B22", "#8C3B32", "#7B858D"),
+            ("#EDE9E0", "#20262E", "#5B6C8F", "#8A8F92"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_LIGHT, FONT_SERIF_DISPLAY_THIN],
+        "text": [FONT_SANS_REGULAR],
+        "tricks": [
+            "thin_rule",
+            "vertical_label",
+            "frame",
+            "circle_accent",
+            "underline",
+        ],
+        "aligns": ["left", "center"],
+        "anchors": ["lower", "middle"],
+        "scales": [0.82, 0.9, 0.98],
+        "uppercase": False,
+    },
+    "торжественная простота": {
+        "summary": "слоновая кость, глубокий антиквенный шрифт, золотая линия",
+        "palettes": [
+            ("#F6F1E7", "#2B211A", "#B08A45", "#8C7B6A"),
+            ("#F1EBDD", "#1F1B18", "#A67C3D", "#867E70"),
+            ("#FAF6EE", "#2E2420", "#7C6A4A", "#948A79"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_REGULAR, FONT_SERIF_DISPLAY_MEDIUM],
+        "text": [FONT_SANS_REGULAR],
+        "tricks": [
+            "thin_rule",
+            "underline",
+            "frame",
+            "circle_accent",
+            "vertical_label",
+        ],
+        "aligns": ["center"],
+        "anchors": ["middle"],
+        "scales": [0.9, 0.98, 1.06],
+        "uppercase": False,
+    },
+    "неуютная симметрия": {
+        "summary": "холодный серо-зелёный, строгий центр, одна чужая нота",
+        "palettes": [
+            ("#E6E8E3", "#1C2320", "#4B7F78", "#7F8883"),
+            ("#DEE2DD", "#141917", "#9A5B3F", "#77827C"),
+            ("#F0F0EA", "#1B1E1C", "#3E6B8A", "#7D827E"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_BOLD, FONT_SERIF_DISPLAY_BLACK],
+        "text": [FONT_MONO_REGULAR],
+        "tricks": [
+            "frame",
+            "dots",
+            "thick_bar",
+            "thin_rule",
+            "circle_accent",
+        ],
+        "aligns": ["center"],
+        "anchors": ["middle", "top"],
+        "scales": [0.88, 0.96, 1.02],
+        "uppercase": False,
+    },
+    "радостный беспорядок": {
+        "summary": "солнечный фон, громкие цвета, много движения и пятен",
+        "palettes": [
+            ("#FFF4D6", "#1D1A2F", "#FF5A5F", "#6B6380"),
+            ("#FFF2E0", "#232019", "#2E86AB", "#8D7B68"),
+            ("#F7F0FF", "#221833", "#F2A900", "#7D6B91"),
+        ],
+        "display": [FONT_SERIF_DISPLAY_BLACK, FONT_SERIF_BOLD],
+        "text": [FONT_SANS_BOLD],
+        "tricks": [
+            "offset_block",
+            "circle_accent",
+            "dots",
+            "thick_bar",
+            "underline",
+        ],
+        "aligns": ["left", "center"],
+        "anchors": ["top", "middle", "lower"],
+        "scales": [0.9, 1.0, 1.1],
         "uppercase": False,
     },
 }
@@ -546,9 +641,10 @@ def render_all(
     seeds: int,
     out_dir: Path,
     columns: int = 4,
-    tile_size: tuple[int, int] = TILE_SIZE,
+    tile_size: tuple[int, int] | None = None,
     save_posters: bool = True,
     only: int | None = None,
+    ratio: str = "3:4",
 ) -> dict:
     if only is not None and only < 0:
         raise ValueError("seed не может быть отрицательным")
@@ -558,6 +654,12 @@ def render_all(
         raise ValueError(
             f"неизвестное настроение «{mood}» (доступно: {', '.join(MOODS)})"
         )
+    if ratio not in RATIOS:
+        raise ValueError(
+            f"неизвестный формат «{ratio}» (доступно: {', '.join(RATIOS)})"
+        )
+    if tile_size is None:
+        tile_size = RATIOS[ratio]
     seed_list = [only] if only is not None else list(range(seeds))
     out_dir.mkdir(parents=True, exist_ok=True)
     posters_dir = out_dir / "posters"
@@ -606,6 +708,7 @@ def render_all(
         "mood_summary": MOODS[mood]["summary"],
         "seeds": len(seed_list),
         "columns": min(columns, len(seed_list)),
+        "ratio": ratio,
         "tile_size": list(tile_size),
         "contact_sheet": "contact-sheet.png",
         "poster": poster_file,
@@ -633,6 +736,7 @@ def cmd_print_moods() -> None:
 def cmd_print_summary(manifest: dict) -> None:
     print(
         f"Набор {manifest['version']} · настроение «{manifest['mood']}» · "
+        f"формат {manifest['ratio']} · "
         f"{manifest['seeds']} {seeds_word(manifest['seeds'])}"
     )
     if manifest.get("poster"):
@@ -685,6 +789,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="колонок в контактном листе (по умолчанию: 4)",
     )
     parser.add_argument(
+        "--ratio",
+        choices=list(RATIOS),
+        default="3:4",
+        help="формат постера: 3:4 (по умолчанию), 4:5, 1:1, 2:3, 9:16",
+    )
+    parser.add_argument(
         "-o",
         "--out",
         type=Path,
@@ -720,6 +830,7 @@ def main(argv: list[str] | None = None) -> int:
             columns=args.columns,
             save_posters=not args.no_posters,
             only=args.only,
+            ratio=args.ratio,
         )
     except ValueError as err:
         print(f"ошибка: {err}", file=sys.stderr)

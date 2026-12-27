@@ -117,6 +117,36 @@ class RenderTests(unittest.TestCase):
                 poster = nabor.render_poster(spec, size=(180, 240))
                 self.assertEqual(poster.size, (180, 240))
 
+    def test_ratios_and_new_moods(self):
+        for mood in (
+            "тихая тревога",
+            "торжественная простота",
+            "неуютная симметрия",
+            "радостный беспорядок",
+        ):
+            self.assertIn(mood, nabor.list_moods())
+        self.assertEqual(
+            list(nabor.RATIOS), ["3:4", "4:5", "1:1", "2:3", "9:16"]
+        )
+        spec = nabor.build_spec("Память — это не архив", "тихая тревога", 3)
+        for width, height in nabor.RATIOS.values():
+            poster = nabor.render_poster(spec, size=(width // 3, height // 3))
+            self.assertEqual(poster.size, (width // 3, height // 3))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ratio"
+            manifest = nabor.render_all(
+                text="Текст",
+                mood="тихая тревога",
+                seeds=2,
+                out_dir=out,
+                tile_size=(180, 180),
+                ratio="1:1",
+            )
+            self.assertEqual(manifest["ratio"], "1:1")
+            self.assertEqual(manifest["tile_size"], [180, 180])
+            self.assertEqual(manifest["mood"], "тихая тревога")
+
     def test_cli_only_and_mutual_exclusion(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "only-cli"
