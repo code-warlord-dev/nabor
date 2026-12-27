@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 DEFAULT_TEXT = "Память — это не архив,\\nа умение возвращаться"
 DEFAULT_MOOD = "тихий"
 TILE_SIZE = (420, 560)
@@ -386,6 +386,20 @@ def load_moods_file(path: Path) -> dict[str, dict]:
     except json.JSONDecodeError as err:
         raise ValueError(f"не удалось разобрать JSON настроений: {err}") from err
     return validate_moods(raw)
+
+
+def ensure_fonts(moods: dict[str, dict] | None = None) -> None:
+    """Понятная ошибка до рендера, если какого-то шрифта нет в системе."""
+    table = MOODS if moods is None else moods
+    for name, rules in table.items():
+        for field in ("display", "text"):
+            for font in rules[field]:
+                if not Path(font).is_file():
+                    raise ValueError(
+                        f"настроение «{name}»: шрифт не найден: {font} "
+                        f"(проверьте системные шрифты Noto Serif Display / Noto Serif / "
+                        f"Liberation Sans / DejaVu Sans Mono)"
+                    )
 
 
 def split_text(text: str) -> tuple[str, str]:
@@ -787,6 +801,7 @@ def render_all(
         raise ValueError("seed не может быть отрицательным")
     if only is None and seeds < 1:
         raise ValueError("нужно хотя бы одно зерно (--seeds ≥ 1)")
+    ensure_fonts(table)
     if mood not in table:
         raise ValueError(
             f"неизвестное настроение «{mood}» (доступно: {', '.join(table)})"

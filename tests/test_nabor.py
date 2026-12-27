@@ -214,6 +214,26 @@ class RenderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 nabor.load_moods_file(font_path)
 
+    def test_missing_builtin_font_has_clear_error(self):
+        broken = {
+            "тихий": dict(
+                nabor.MOODS["тихий"],
+                display=["/nonexistent/system-font.ttf"],
+            )
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError) as caught:
+                nabor.render_all(
+                    text="Текст",
+                    mood="тихий",
+                    seeds=1,
+                    out_dir=Path(tmp) / "out",
+                    tile_size=(90, 120),
+                    moods=broken,
+                )
+            self.assertIn("шрифт не найден", str(caught.exception))
+            self.assertIn("Noto Serif Display", str(caught.exception))
+
     def test_cli_only_and_mutual_exclusion(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "only-cli"
